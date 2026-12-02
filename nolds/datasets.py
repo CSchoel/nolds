@@ -56,24 +56,60 @@ def fbm(n, H=0.75):
   """
   Generates fractional brownian motions of desired length.
 
+  Characteristics and Background:
+    Fractional Brownian motion (fBm), introduced by Mandelbrot and Van Ness
+    [fbm_2]_, is a continuous-time Gaussian process B_H(t) that generalizes
+    standard Brownian motion (the Wiener process) by allowing correlated
+    increments parameterized by the Hurst parameter 0 < H < 1. It has zero
+    mean E[B_H(t)] = 0, starts at B_H(0) = 0, and is characterized by the
+    covariance function::
+
+      R(t, s) = E[B_H(t) * B_H(s)] = 0.5 * (|t|^(2H) + |s|^(2H) - |t - s|^(2H))
+
+    The Hurst parameter H governs the correlation between increments:
+
+    * For H = 0.5, the process reduces to standard Brownian motion with
+      independent increments.
+    * For H > 0.5, the increments are positively correlated (persistent
+      behavior: positive trends tend to be followed by positive trends).
+    * For H < 0.5, the increments are negatively correlated (anti-persistent
+      behavior: increases tend to be followed by decreases).
+
+    Fractional Brownian motion is non-stationary and self-similar: scaling time
+    by a factor a > 0 scales the process in distribution by a^H. Its increment
+    process B_H(t + 1) - B_H(t) is stationary and is known as fractional
+    Gaussian noise (see ``fgn``).
+
+  Simulation Method:
+    This function samples fBm at discrete time points t = 0, 1, ..., n - 1
+    using the exact covariance matrix method (Method 1 in [fbm_1]_):
+
+    * Form the n x n covariance matrix Gamma with entries Gamma[t, s] = R(t, s).
+    * Compute the eigendecomposition Gamma = P * L * P^(-1) and construct the
+      matrix square root Sigma = P * L^(1/2) * P^(-1).
+    * Draw a vector v of n independent standard normal variables and return
+      Sigma * v, which has covariance Gamma.
+
   Author:
     Christian Thomae
 
   References:
     .. [fbm_1] https://en.wikipedia.org/wiki/Fractional_Brownian_motion#Method_1_of_simulation
+    .. [fbm_2] B. B. Mandelbrot and J. W. Van Ness, "Fractional Brownian motions,
+       fractional noises and applications," SIAM Review, vol. 10, no. 4,
+       pp. 422-437, 1968.
 
   Args:
     n (int):
       length of sequence to generate
   Kwargs:
     H (float):
-      hurst parameter
+      Hurst parameter in (0, 1)
 
   Returns:
     array of float:
       simulated fractional brownian motion
   """
-  # TODO more detailed description of fbm
   assert H > 0 and H < 1
 
   def R(t, s):
