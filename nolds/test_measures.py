@@ -687,5 +687,22 @@ class PreviousDefectTests(unittest.TestCase):
     #   the casting rule ''safe''
     nolds.lyap_r(data)
 
+  def test_no_syntax_warnings(self):
+    """Test hypothesis: All nolds modules compile without SyntaxWarning.
+
+    Previously, invalid escape sequences in docstrings caused SyntaxWarning
+    on Python 3.12+. See https://github.com/CSchoel/nolds/issues/81.
+    """
+    import os
+
+    pkg_dir = os.path.dirname(nolds.__file__)
+    with warnings.catch_warnings():
+      warnings.simplefilter("error", SyntaxWarning)
+      for fname in sorted(os.listdir(pkg_dir)):
+        if fname.endswith(".py"):
+          fpath = os.path.join(pkg_dir, fname)
+          with open(fpath, "r", encoding="utf-8") as f:
+            compile(f.read(), fpath, "exec")
+
 if __name__ == "__main__":
   unittest.main()

@@ -399,7 +399,7 @@ def lyap_e_len(**kwargs):
 
 def lyap_e(data, emb_dim=10, matrix_dim=4, min_nb=None, min_tsep=0, tau=1,
            debug_plot=False, debug_data=False, plot_file=None):
-  """
+  r"""
   Estimates the Lyapunov exponents for the given data using the algorithm of
   Eckmann et al. [le_1]_.
 
@@ -1399,7 +1399,7 @@ def hurst_rs(data, nvals=None, fit="RANSAC", debug_plot=False,
 
 def mfhurst_b(data, qvals=None, dists=None, fit='poly',
               debug_plot=False, debug_data=False, plot_file=None):
-  """
+  r"""
   Calculates the Generalized Hurst Exponent H_q for different q according to
   A.-L. Barabási and T. Vicsek.
 
