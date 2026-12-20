@@ -716,38 +716,43 @@ def lyap_e(  # noqa: C901, PLR0915
             stacklevel=2,
         )
 
-    # construct orbit as matrix (e = emb_dim)
-    # x0 x1 x2 ... xe-1
-    # x1 x2 x3 ... xe
-    # x2 x3 x4 ... xe+1
-    # ...
-
-    # note: we need to be able to step m points further for the beta vector
-    #       => maximum start index is n - emb_dim - m
-    orbit = delay_embedding(data[:-m], emb_dim, lag=1)
-    if len(orbit) < min_nb:
+    # Reserve m samples after each window for the regression target. Use a
+    # view: each embedding coordinate is one shifted slice of the same series.
+    window_view = getattr(np.lib.stride_tricks, "sliding_window_view", None)
+    if window_view is None:  # NumPy < 1.20
+        columns = delay_embedding(data[:-m], emb_dim, lag=1).T
+    else:
+        columns = window_view(data[:-m], emb_dim).T
+    n_vectors = columns.shape[1]
+    if n_vectors < min_nb:
         assert len(data) < min_len
         msg = (
             "Not enough data points. Need at least {} additional data points "
             "to have min_nb = {} neighbor candidates"
         )
-        raise ValueError(msg.format(min_nb - len(orbit), min_nb))
+        raise ValueError(msg.format(min_nb - n_vectors, min_nb))
     old_Q = np.identity(matrix_dim)
     lexp = np.zeros(matrix_dim, dtype=float_precision)
     lexp_counts = np.zeros(lexp.shape)
     debug_values = []
-    for i in range(len(orbit)):
-        # find neighbors for each vector in the orbit using the chebyshev distance
-        diffs = rowwise_chebyshev(orbit, orbit[i])
+    work = np.empty(columns.shape, dtype=data.dtype)
+    diffs = np.empty(n_vectors, dtype=data.dtype)
+    ranked = work[0]  # reusable after the coordinate-wise maximum
+    for i in range(n_vectors):
+        np.subtract(columns, columns[:, i, None], out=work)
+        np.abs(work, out=work)
+        np.max(work, axis=0, out=diffs)
         # ensure that we do not count the difference of the vector to itself
         diffs[i] = float("inf")
         # mask all neighbors that are too close in time to the vector itself
         mask_from = max(0, i - min_tsep)
         mask_to = min(len(diffs), i + min_tsep + 1)
         diffs[mask_from:mask_to] = np.inf
-        indices = np.argsort(diffs)
-        idx = indices[min_nb - 1]  # index of the min_nb-nearest neighbor
-        r = diffs[idx]  # corresponding distance
+        # Only the kth distance is needed. Keep diffs in orbit order so tied
+        # neighbors are handled exactly as before.
+        np.copyto(ranked, diffs)
+        ranked.partition(min_nb - 1)
+        r = ranked[min_nb - 1]
         if np.isinf(r):
             assert len(data) < min_len
             msg = (
