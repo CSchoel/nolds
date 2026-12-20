@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 import warnings
 from typing import TYPE_CHECKING, Any, Protocol, cast
+from unittest.mock import patch
 
 import numpy as np
 from numpy.testing import assert_almost_equal
@@ -150,6 +151,36 @@ class NoldsMeasure(Protocol):
 
 class TestNoldsLyap(unittest.TestCase):
     """Tests for lyap_e and lyap_r."""
+
+    def test_lyap_e_strided_input(self) -> None:
+        """Non-contiguous and reversed input must give the same complete local history."""
+        original = np.random.default_rng(140).standard_normal(96)
+        for data in (original[::2], original[::-2]):
+            expected = measures.lyap_e(
+                data.copy(), emb_dim=7, matrix_dim=3, min_tsep=2, debug_data=True
+            )
+            actual = measures.lyap_e(data, emb_dim=7, matrix_dim=3, min_tsep=2, debug_data=True)
+            for value, reference in zip(actual, expected, strict=True):
+                np.testing.assert_array_equal(value, reference)
+
+    def test_lyap_e_legacy_embedding(self) -> None:
+        """The original embedding fallback returns the same complete history."""
+        data = np.random.default_rng(140).standard_normal(64)
+        expected = measures.lyap_e(data, debug_data=True)
+        with patch.object(np.lib.stride_tricks, "sliding_window_view", None, create=True):
+            actual = measures.lyap_e(data, debug_data=True)
+        for value, reference in zip(actual, expected, strict=True):
+            np.testing.assert_array_equal(value, reference)
+
+    def test_lyap_e_tied_neighbors(self) -> None:
+        """A temporal exclusion plus ties must retain all neighbors at the cutoff."""
+        # Depending on the window, 6 to 15 neighbors meet the sixth-nearest distance.
+        data = np.random.default_rng(140).integers(-5, 6, 96).astype(float)[::2]
+        result, per_step = measures.lyap_e(
+            data, emb_dim=3, matrix_dim=2, min_nb=6, min_tsep=3, debug_data=True
+        )
+        self.assertEqual(per_step.shape, (44, 2))
+        np.testing.assert_allclose(result, [-0.043469891949946125, -0.25970772524302216])
 
     def test_lyap_logistic(self) -> None:
         """Hypothesis: The output of lyap_e and lyap_r on a logistic map has the correct sign."""
